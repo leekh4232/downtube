@@ -28,6 +28,9 @@ BUILD = os.path.join(HERE, ".build")
 VENV = os.path.join(BUILD, "venv")
 DIST = os.path.join(HERE, "dist")
 NAME = "유튜브 받기"
+# macOS 앱 번들 안의 실행 파일 이름. 한글 이름이면 macOS가 번들의 서명 봉인을 유효하지 않다고 보아,
+# 내려받은 앱을 열 때 「손상되었기 때문에 열 수 없습니다」가 뜸. 번들 안에는 한글 이름의 파일을 두지 않음
+MAC_EXE = "downtube"
 PACKAGES = ["PySide6", "pyinstaller", "yt-dlp[default]", "mutagen", "requests", "tqdm", "send2trash", "pillow"]
 WIN = os.name == "nt"
 MAC = sys.platform == "darwin"
@@ -58,7 +61,8 @@ def app_version():
 def build():
     icon = os.path.join(BUILD, "icon.png")
     run([vpy(), os.path.join(HERE, "tube_app.py"), "--make-icon", icon], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
-    cmd = [vpy(), "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--name", NAME, "--icon", icon,
+    cmd = [vpy(), "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--name", MAC_EXE if MAC else NAME,
+           "--icon", icon,
            "--paths", SCRIPTS, "--paths", HERE, "--hidden-import", "deps",
            "--collect-all", "yt_dlp_ejs", "--copy-metadata", "yt-dlp",
            "--exclude-module", "tkinter", "--exclude-module", "PySide6.QtWebEngineCore",
@@ -70,26 +74,60 @@ def build():
     run(cmd + [os.path.join(HERE, "tube_app.py")])
     if MAC:
         app = os.path.join(DIST, f"{NAME}.app")
+        if os.path.isdir(app):
+            shutil.rmtree(app)
+        os.rename(os.path.join(DIST, f"{MAC_EXE}.app"), app)
         plist = os.path.join(app, "Contents", "Info.plist")
         with open(plist, "rb") as f:
             info = plistlib.load(f)
         # 창을 가려도 받기가 느려지지 않게 App Nap을 끔
         info.update(NSAppSleepDisabled=True, NSHighResolutionCapable=True, CFBundleShortVersionString=app_version(),
                     CFBundleVersion=app_version(), LSApplicationCategoryType="public.app-category.utilities",
-                    CFBundleDisplayName=NAME)
+                    CFBundleName=NAME, CFBundleDisplayName=NAME)
         with open(plist, "wb") as f:
             plistlib.dump(info, f)
-        # 안의 실행 파일은 PyInstaller가 하나씩 임시 서명함. 번들 전체 서명은 codesign --deep 이 Qt 번들에서
-        # 비정상 종료(SIGBUS)하는 경우가 있어, 실패해도 경고만 남김 (서명 봉인이 없어도 이 컴퓨터에서는 실행됨)
-        r = subprocess.run(["codesign", "--force", "--sign", "-", app], capture_output=True, text=True)
-        if r.returncode != 0:
-            print("경고: 앱 번들 서명 실패 (실행에는 지장 없음):", r.stderr.strip()[-300:])
+        sign_bundle(app)
         return app
     return os.path.join(DIST, f"{NAME}.exe")
 
 
+def sign_bundle(app):
+    """앱 번들을 안쪽부터 임시 서명(ad-hoc)하고 봉인이 유효한지 확인함
+
+    PyInstaller가 하는 번들 전체 서명(codesign --deep)은 Qt 번들에서 비정상 종료(SIGBUS)하는 경우가 있고,
+    그 뒤에 Info.plist 를 고치므로 여기서 다시 서명함. 봉인이 유효해야 내려받은 사용자가
+    「시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기」로 열 수 있음 (유효하지 않으면 「손상되었기 때문에」가 뜸)
+    """
+    magic = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}
+    machos, frameworks = [], []
+    for root, dirs, files in os.walk(app, topdown=False):  # 깊은 곳부터
+        for name in files:
+            path = os.path.join(root, name)
+            if name.endswith(".cstemp"):  # 서명 도중 비정상 종료하면 남는 임시 파일
+                os.remove(path)
+            elif not os.path.islink(path):
+                with open(path, "rb") as f:
+                    if f.read(4) in magic:
+                        machos.append(path)
+        frameworks += [os.path.join(root, d) for d in dirs
+                       if d.endswith(".framework") and not os.path.islink(os.path.join(root, d))]
+    for path in machos + frameworks + [app]:
+        for attempt in range(3):
+            r = subprocess.run(["codesign", "--force", "--sign", "-", path], capture_output=True, text=True)
+            if r.returncode == 0:
+                break
+            if os.path.exists(path + ".cstemp"):
+                os.remove(path + ".cstemp")
+        else:
+            sys.exit(f"서명 실패: {path}\n{r.stderr.strip()[-300:]}")
+    r = subprocess.run(["codesign", "--verify", "--deep", "--strict", app], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"앱 번들의 서명 봉인이 유효하지 않습니다: {r.stderr.strip()[-300:]}")
+    print(f"앱 번들 서명 확인 (실행 파일 {len(machos)}개, 프레임워크 {len(frameworks)}개)")
+
+
 def binary(target):
-    return os.path.join(target, "Contents", "MacOS", NAME) if MAC else target
+    return os.path.join(target, "Contents", "MacOS", MAC_EXE) if MAC else target
 
 
 def selftest(target, download=None):

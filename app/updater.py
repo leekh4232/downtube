@@ -29,7 +29,7 @@ LATEST_URL = f"https://github.com/{REPO}/releases/latest"
 DOWNLOAD_URL = f"https://github.com/{REPO}/releases/download"
 ASSET_NAMES = {"darwin": "downtube-macos-arm64.zip", "win32": "downtube-windows-x64.exe"}
 APP_BUNDLE = "유튜브 받기.app"  # zip 안의 앱 이름
-MAC_BINARY = "Contents/MacOS/유튜브 받기"
+MAC_BINARY = "Contents/MacOS/downtube"  # build_app.py 의 MAC_EXE
 ERROR_FILE = os.path.join(deps.DATA, "update-error.txt")
 
 # asset·url·sha256 은 이 컴퓨터에 맞는 첨부 파일이 릴리스에 없으면 빈 문자열

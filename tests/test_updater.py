@@ -112,6 +112,7 @@ def test_asset_names_match_the_build_script_and_workflow():
         assert stem.rsplit("-", 1)[0] in build and ext in build  # downtube-macos-<arch>.zip, downtube-windows-x64.exe
         assert f"downtube-*{ext}" in workflow
     assert "downtube-*.sha256" in workflow
+    assert f'MAC_EXE = "{os.path.basename(U.MAC_BINARY)}"' in build  # 번들 안 실행 파일 이름
 
 
 # ------------------------------------------------------------ 받기와 확인
@@ -177,12 +178,12 @@ def test_download_cancel_and_network_error(tmp_path):
 
 
 def test_install_target(tmp_path):
-    exe = tmp_path / "Applications" / "유튜브 받기.app" / "Contents" / "MacOS" / "유튜브 받기"
+    exe = tmp_path / "Applications" / "유튜브 받기.app" / "Contents" / "MacOS" / "downtube"
     exe.parent.mkdir(parents=True)
     assert U.install_target(str(exe), frozen=False, platform="darwin") is None  # 소스 실행
     assert U.install_target(str(exe), frozen=True, platform="darwin") == str(tmp_path / "Applications" / "유튜브 받기.app")
     assert U.install_target(str(tmp_path / "유튜브 받기.exe"), frozen=True, platform="win32") == str(tmp_path / "유튜브 받기.exe")
-    moved = tmp_path / "AppTranslocation" / "X" / "d" / "유튜브 받기.app" / "Contents" / "MacOS" / "유튜브 받기"
+    moved = tmp_path / "AppTranslocation" / "X" / "d" / "유튜브 받기.app" / "Contents" / "MacOS" / "downtube"
     moved.parent.mkdir(parents=True)
     assert U.install_target(str(moved), frozen=True, platform="darwin") is None
     assert U.install_target(str(tmp_path / "bin" / "tube"), frozen=True, platform="darwin") is None  # .app 밖
