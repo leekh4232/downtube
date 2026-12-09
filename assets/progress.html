@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>YouTube 받기 진행</title>
+<style>
+  :root { --line:#d9dce1; --mute:#667085; --accent:#1f7a5a; --warn:#b42318; --bg:#f6f7f9; --track:#e9ecef; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color:#1d2939; background:var(--bg); }
+  header { padding:18px 24px 8px; }
+  h1 { font-size:19px; margin:0 0 2px; }
+  .sub { color:var(--mute); margin:0; }
+  main { padding:4px 24px 90px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .bar { height:12px; background:var(--track); border-radius:6px; overflow:hidden; }
+  .bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .4s; }
+  .big .bar { height:18px; border-radius:9px; }
+  .big .pct { font-size:26px; font-weight:700; }
+  .row { display:flex; gap:12px; align-items:center; }
+  .counts { color:var(--mute); margin-top:6px; }
+  .counts b { color:#1d2939; }
+  table { width:100%; border-collapse:collapse; }
+  td { border-bottom:1px solid var(--line); padding:6px 4px; vertical-align:middle; }
+  td.no { color:var(--mute); width:34px; }
+  td.name { word-break:break-all; }
+  td.state { width:180px; color:var(--mute); font-size:12.5px; }
+  td.prog { width:200px; }
+  tr.완료 td.state, tr.받음 td.state { color:var(--accent); }
+  tr.실패 td.state { color:var(--warn); font-weight:600; }
+  tr.실패 .bar > i { background:var(--warn); }
+  tr.중지됨 .bar > i { background:#98a2b3; }
+  .log { font:12px/1.5 ui-monospace, Menlo, Consolas, monospace; color:#475467; max-height:150px; overflow:auto; white-space:pre-wrap; }
+  .result { display:none; }
+  .result.ok { border-color:#abefc6; background:#f6fef9; }
+  .result.bad { border-color:#fecdca; background:#fef3f2; }
+  footer { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); padding:12px 24px; display:flex; gap:10px; align-items:center; }
+  footer .grow { flex:1; color:var(--mute); }
+  button { font:inherit; border:1px solid var(--line); border-radius:7px; padding:6px 14px; background:#fff; cursor:pointer; }
+  button.stop { color:var(--warn); border-color:#fda29b; }
+  button:disabled { opacity:.5; cursor:default; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">YouTube 받기 진행</h1>
+  <p class="sub" id="sub">시작하는 중…</p>
+</header>
+<main>
+  <section class="big">
+    <div class="row"><span class="pct" id="pct">0%</span><div class="bar" style="flex:1"><i id="overall"></i></div></div>
+    <div class="counts" id="counts"></div>
+    <div id="mergebox" style="display:none;margin-top:10px">
+      <div class="row"><span style="width:60px">병합</span><div class="bar" style="flex:1"><i id="merge"></i></div><span id="mergelabel" class="sub"></span></div>
+    </div>
+  </section>
+  <section class="result" id="result"></section>
+  <section>
+    <table><tbody id="rows"></tbody></table>
+  </section>
+  <section>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+<footer>
+  <span class="grow" id="foot">창을 닫아도 받기는 계속됩니다.</span>
+  <button class="stop" id="stop">중지</button>
+  <button id="close" style="display:none">닫기</button>
+</footer>
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SAVE = {each: "각각 저장", merge: "하나로 병합", album: "한 앨범으로 묶기"};
+let done = false, closeTimer = null;
+
+function post(path) {
+  return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token: TOKEN})}).catch(() => {});
+}
+function mmss(s) { return `${Math.floor(s / 60)}분 ${s % 60}초`; }
+
+function render(st) {
+  $("title").textContent = st.title;
+  $("sub").textContent = `${SAVE[st.save] || ""} · ${st.items.length}개 항목 · ${mmss(st.elapsed)} 지남`;
+  $("pct").textContent = `${Math.floor(st.overall)}%`;
+  $("overall").style.width = `${st.overall}%`;
+  const c = st.counts;
+  $("counts").innerHTML = `완료 <b>${c["완료"] + c["받음"]}</b> · 진행 <b>${c["진행"]}</b> · 대기 <b>${c["대기"]}</b>` +
+    (c["실패"] ? ` · 실패 <b style="color:var(--warn)">${c["실패"]}</b>` : "") + (c["중지됨"] ? ` · 중지 <b>${c["중지됨"]}</b>` : "");
+  if (st.save === "merge") {
+    $("mergebox").style.display = "";
+    $("merge").style.width = `${st.merge_pct}%`;
+    $("mergelabel").textContent = st.merge_label || "모든 항목을 받으면 시작";
+  }
+  // 진행 중인 항목을 위로, 그다음 대기·끝난 순서
+  const order = {"진행": 0, "실패": 1, "대기": 2, "받음": 3, "완료": 4, "중지됨": 5};
+  const rows = st.items.map((it, i) => ({...it, no: i + 1})).sort((a, b) => (order[a.status] - order[b.status]) || (a.no - b.no));
+  $("rows").innerHTML = rows.map(it => {
+    const pct = ["완료", "받음", "실패"].includes(it.status) ? 100 : it.pct;
+    const state = it.status === "진행" ? it.label : it.status === "완료" && it.label !== "완료" ? it.label : it.status;
+    return `<tr class="${it.status}"><td class="no">${it.no}</td><td class="name">${esc(it.name)}</td>
+      <td class="state">${esc(state)}</td><td class="prog"><div class="bar"><i style="width:${pct}%"></i></div></td></tr>`;
+  }).join("");
+  const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = st.log.join("\n");
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  if (st.done && !done) finish(st);
+}
+
+function finish(st) {
+  done = true;
+  const r = st.result || {}, failed = r.failed || [], saved = r.saved || [];
+  const box = $("result");
+  box.style.display = "block";
+  box.className = "result " + (failed.length || r.cancelled ? "bad" : "ok");
+  box.innerHTML = `<b>${r.cancelled ? "중지했습니다" : "끝났습니다"}</b>
+    <ul><li>저장한 파일 ${saved.length}개${r.album ? ` · 앨범 폴더: ${esc(r.album)}` : ""}</li>
+    ${failed.map(f => `<li>실패: ${esc(f.name)} · ${esc(f.error).slice(0, 160)}</li>`).join("")}</ul>`;
+  $("stop").style.display = "none";
+  $("close").style.display = "";
+  let left = 20;
+  $("foot").textContent = `${left}초 뒤 창이 닫힙니다.`;
+  closeTimer = setInterval(() => {
+    left -= 1;
+    $("foot").textContent = `${left}초 뒤 창이 닫힙니다.`;
+    if (left <= 0) closeNow();
+  }, 1000);
+}
+
+function closeNow() {
+  clearInterval(closeTimer);
+  post("/closed").finally(() => window.close());
+}
+
+async function tick() {
+  try {
+    const st = await (await fetch("/status", {cache: "no-store"})).json();
+    render(st);
+  } catch (e) {
+    $("foot").textContent = "진행 정보를 받지 못했습니다. 작업이 끝났을 수 있습니다.";
+    return;
+  }
+  if (!done) setTimeout(tick, 700);
+}
+
+$("stop").onclick = () => {
+  if (!confirm("진행 중인 받기를 멈출까요? 끝난 곡은 남고, 만들던 파일은 지웁니다.")) return;
+  $("stop").disabled = true;
+  $("foot").textContent = "멈추는 중…";
+  post("/stop");
+};
+$("close").onclick = closeNow;
+tick();
+</script>
+</body>
+</html>

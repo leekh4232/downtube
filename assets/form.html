@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>YouTube 받기 설정</title>
+<style>
+  :root { --line:#d9dce1; --mute:#667085; --accent:#1f7a5a; --warn:#b42318; --bg:#f6f7f9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color:#1d2939; background:var(--bg); }
+  header { padding:18px 24px 6px; }
+  h1 { font-size:19px; margin:0 0 2px; }
+  .sub { color:var(--mute); margin:0; }
+  main { padding:6px 24px 110px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  textarea, input[type=text], select, input[type=number] { font:inherit; border:1px solid var(--line); border-radius:6px; padding:5px 7px; background:#fff; }
+  textarea { width:100%; min-height:90px; }
+  button { font:inherit; border:1px solid var(--line); border-radius:7px; padding:6px 12px; background:#fff; cursor:pointer; }
+  button.main { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .badge { font-size:11px; background:var(--accent); color:#fff; border-radius:5px; padding:0 6px; margin-left:4px; }
+  .opt { display:inline-flex; align-items:center; gap:4px; margin-right:14px; }
+  .hint { color:var(--mute); font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; vertical-align:top; }
+  th { font-size:12.5px; color:var(--mute); font-weight:600; }
+  td.title { max-width:260px; }
+  td.title b { display:block; word-break:break-all; }
+  td.title input { width:100%; margin-top:4px; }
+  details summary { cursor:pointer; color:var(--accent); }
+  details textarea { min-height:120px; font-size:12.5px; }
+  .errors { color:var(--warn); background:#fef3f2; border:1px solid #fecdca; border-radius:8px; padding:8px 12px; display:none; }
+  .errors li { margin:2px 0; }
+  footer { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); padding:12px 24px; display:flex; gap:10px; align-items:center; }
+  footer .grow { flex:1; color:var(--mute); }
+  .wide { flex:1; min-width:260px; }
+  .x { border:none; color:var(--mute); padding:2px 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>YouTube 받기 설정</h1>
+  <p class="sub">주소를 넣고 목록을 가져온 뒤, 항목별 설정과 저장 방식을 정해 시작합니다.</p>
+</header>
+<main>
+  <section>
+    <h2>1. 주소</h2>
+    <textarea id="urls" placeholder="영상·재생목록 주소를 한 줄에 하나씩 넣습니다"></textarea>
+    <div class="row">
+      <span>새 항목 기본 형식</span>
+      <label class="opt"><input type="radio" name="dfmt" value="mp3">mp3 음원</label>
+      <label class="opt"><input type="radio" name="dfmt" value="mp4">mp4 영상</label>
+      <button id="fetch">목록 가져오기</button>
+      <span id="fetchmsg" class="hint"></span>
+    </div>
+    <p class="hint">재생목록 주소는 안의 영상으로 펼쳐집니다. 유튜브 챕터가 있으면 챕터 목록이 자동으로 채워집니다.</p>
+  </section>
+
+  <section id="itemsec" style="display:none">
+    <h2>2. 항목별 설정 <span id="count" class="hint"></span></h2>
+    <div class="row hint">mp3는 항상 최고 음질(320kbps)로 만듭니다. 챕터가 있는 항목은 mp3면 챕터별 분할, mp4면 한 파일에 챕터 표시가 권장값입니다.</div>
+    <table>
+      <thead><tr><th>제목 · 저장 이름</th><th>형식</th><th>화질 · 코덱</th><th>챕터</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. 저장</h2>
+    <div class="row">
+      <span>저장 방식</span>
+      <label class="opt"><input type="radio" name="save" value="each" checked>각각 저장<span class="badge">권장</span></label>
+      <label class="opt"><input type="radio" name="save" value="merge">하나로 병합</label>
+      <label class="opt"><input type="radio" name="save" value="album">한 앨범으로 묶기 (mp3)</label>
+    </div>
+    <div class="row" id="mergerow">
+      <span>병합 파일 이름</span><input type="text" id="mergename" class="wide" placeholder="비우면 첫 항목 제목 외 N개">
+    </div>
+    <div id="albumbox">
+    <div class="row">
+      <span>앨범</span>
+      <label class="opt"><input type="radio" name="albtarget" value="new" checked>새 앨범 만들기<span class="badge">권장</span></label>
+      <label class="opt"><input type="radio" name="albtarget" value="existing">기존 앨범에 추가</label>
+    </div>
+    <div id="existbox">
+      <div class="row">
+        <span>기존 앨범 폴더</span><input type="text" id="albdir" class="wide" placeholder="mp3가 들어 있는 앨범 폴더"><button id="pickalb">폴더 고르기</button>
+      </div>
+      <div class="row">
+        <span>넣을 위치</span><select id="albpos" class="wide"></select>
+      </div>
+      <div class="row hint" id="albinfo">앨범 폴더를 고르면 곡 목록을 읽어 옵니다.</div>
+    </div>
+    </div>
+    <div class="row" id="albumrow">
+      <span>앨범 이름</span><input type="text" id="albumname" class="wide" placeholder="비우면 병합 파일 이름 또는 첫 항목 제목 외 N개">
+    </div>
+    <div class="row hint" id="savehint"></div>
+    <div class="row">
+      <span>저장 폴더</span><input type="text" id="outdir" class="wide"><button id="pick">폴더 고르기</button>
+    </div>
+    <div class="row">
+      <span>동시 작업</span><input type="number" id="jobs" min="1" max="8" style="width:64px">
+      <span class="hint">한 번에 함께 받고 변환할 항목 수 (권장 3, 병합은 다운로드만 함께 함)</span>
+    </div>
+  </section>
+
+  <ul class="errors" id="errors"></ul>
+</main>
+<footer>
+  <span class="grow" id="status">목록을 가져오면 시작할 수 있습니다.</span>
+  <button id="cancel">취소</button>
+  <button class="main" id="go" disabled>다운로드 시작</button>
+</footer>
+
+<script>
+const INIT = __INIT__;
+const QUALITIES = ["최고", "2160p", "1440p", "1080p", "720p", "480p"];
+const CODECS = ["최고 화질 (AV1·VP9 포함)", "호환 우선 (H.264·AAC)"];
+const CHMODES = ["사용 안 함", "한 파일에 챕터 표시", "챕터별 파일로 분할"];
+let items = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtTime = s => { s = Math.round(s||0); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60;
+  return h ? `${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}` : `${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`; };
+
+async function post(path, body) {
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({...body, token: INIT.token})});
+  return r.json();
+}
+
+function opts(list, cur, rec) {
+  return list.map((v, i) => `<option value="${i}" ${String(i)===String(cur)?"selected":""}>${esc(v)}${i===rec?" (권장)":""}</option>`).join("");
+}
+
+function render() {
+  $("itemsec").style.display = items.length ? "" : "none";
+  $("count").textContent = items.length ? `${items.length}개` : "";
+  $("go").disabled = !items.length;
+  $("status").textContent = items.length ? `${items.length}개 항목을 받을 준비가 됐습니다.` : "목록을 가져오면 시작할 수 있습니다.";
+  $("rows").innerHTML = items.map((it, i) => {
+    const nch = it.chapter_text.trim() ? it.chapter_text.trim().split("\n").length : 0;
+    const rec = nch ? (it.fmt === "mp3" ? 2 : 1) : 0;
+    const video = it.fmt === "mp4";
+    return `<tr>
+      <td class="title"><b>${esc(it.title)}</b><span class="hint">${esc(it.uploader)} · ${fmtTime(it.duration)}</span>
+        <input type="text" data-i="${i}" data-k="custom_title" value="${esc(it.custom_title)}" placeholder="저장 이름 (비우면 영상 제목)"></td>
+      <td><select data-i="${i}" data-k="fmt">
+          <option value="mp3" ${it.fmt==="mp3"?"selected":""}>mp3</option>
+          <option value="mp4" ${video?"selected":""}>mp4</option></select></td>
+      <td>${video
+        ? `<select data-i="${i}" data-k="quality">${QUALITIES.map(q=>`<option ${q===it.quality?"selected":""}>${q}</option>`).join("")}</select><br>
+           <select data-i="${i}" data-k="codec" style="margin-top:4px">${opts(CODECS, it.codec, 0)}</select>`
+        : `<span class="hint">320kbps 고정</span><br><label class="opt"><input type="checkbox" data-i="${i}" data-k="cover" ${it.cover?"checked":""}>썸네일 커버</label>`}</td>
+      <td><select data-i="${i}" data-k="chapter_mode">${opts(CHMODES, it.chapter_mode, rec)}</select>
+        ${video && it.chapter_mode == 2 ? `<br><label class="opt"><input type="checkbox" data-i="${i}" data-k="accurate_split" ${it.accurate_split?"checked":""}>정확하게 자르기 (재인코딩)</label>` : ""}
+        <details ${nch ? "" : ""}><summary>${nch ? `챕터 ${nch}개` : "챕터 직접 입력"}</summary>
+          <textarea data-i="${i}" data-k="chapter_text" placeholder="00:00 첫 곡 제목&#10;03:20 두 번째 곡 제목">${esc(it.chapter_text)}</textarea></details></td>
+      <td><button class="x" data-del="${i}" title="목록에서 빼기">✕</button></td></tr>`;
+  }).join("");
+}
+
+$("rows").addEventListener("change", e => {
+  const t = e.target, i = t.dataset.i, k = t.dataset.k;
+  if (i === undefined) return;
+  const it = items[i];
+  if (t.type === "checkbox") it[k] = t.checked;
+  else if (k === "codec" || k === "chapter_mode") it[k] = Number(t.value);
+  else it[k] = t.value;
+  if (k === "fmt" && it.chapter_text.trim()) it.chapter_mode = it.fmt === "mp3" ? 2 : 1;  // 형식에 맞춰 챕터 권장값으로
+  if (k !== "custom_title" && k !== "chapter_text") render();
+});
+$("rows").addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.k === "custom_title" || t.dataset.k === "chapter_text") items[t.dataset.i][t.dataset.k] = t.value;
+});
+$("rows").addEventListener("click", e => {
+  if (e.target.dataset.del !== undefined) { items.splice(Number(e.target.dataset.del), 1); render(); }
+});
+
+$("fetch").onclick = async () => {
+  const urls = $("urls").value.split(/\s+/).filter(u => u.startsWith("http"));
+  if (!urls.length) { $("fetchmsg").textContent = "주소를 넣어 주세요."; return; }
+  $("fetch").disabled = true; $("fetchmsg").textContent = `정보를 가져오는 중… (${urls.length}개 주소)`;
+  const fmt = document.querySelector("input[name=dfmt]:checked").value;
+  try {
+    const r = await post("/fetch", {urls, fmt});
+    items = items.concat(r.items);
+    $("urls").value = "";
+    $("fetchmsg").textContent = `${r.items.length}개 추가` + (r.logs.length ? ` · ${r.logs.join(" · ")}` : "");
+    render();
+  } catch (e) { $("fetchmsg").textContent = "가져오지 못했습니다: " + e; }
+  $("fetch").disabled = false;
+};
+
+let albumInfo = null;  // 기존 앨범 폴더의 {name, tracks}
+const albTarget = () => document.querySelector("input[name=albtarget]:checked").value;
+
+async function loadAlbum() {
+  const dir = $("albdir").value.trim();
+  albumInfo = null; $("albpos").innerHTML = "";
+  if (!dir) { $("albinfo").textContent = "앨범 폴더를 고르면 곡 목록을 읽어 옵니다."; return syncSave(); }
+  $("albinfo").textContent = "곡 목록을 읽는 중…";
+  const r = await post("/albuminfo", {dir});
+  if (r.error) { $("albinfo").textContent = r.error; return syncSave(); }
+  albumInfo = r;
+  const n = r.tracks.length;
+  // 값 = 앞에 남는 기존 곡 수 (0 = 맨 앞, n = 맨 뒤)
+  $("albpos").innerHTML = [`<option value="0">맨 앞에</option>`]
+    .concat(r.tracks.slice(0, -1).map((t, i) => `<option value="${i + 1}">${esc(t)} 뒤에</option>`))
+    .concat(n ? [`<option value="${n}" selected>맨 뒤에 (${esc(r.tracks[n - 1])} 뒤) (권장)</option>`] : []).join("");
+  $("albinfo").textContent = n ? `「${r.name}」 · ${n}곡이 있습니다. 새 곡을 넣은 뒤 모든 곡의 번호를 01부터 다시 매깁니다.`
+                               : `「${r.name}」 · 폴더에 mp3가 없습니다. 새 곡이 01번부터 들어갑니다.`;
+  syncSave();
+}
+
+function syncSave() {
+  const save = document.querySelector("input[name=save]:checked").value;
+  const exist = save === "album" && albTarget() === "existing";
+  $("mergerow").style.display = save === "merge" ? "" : "none";
+  $("albumrow").style.display = save === "each" ? "none" : "";
+  $("albumbox").style.display = save === "album" ? "" : "none";
+  $("existbox").style.display = exist ? "" : "none";
+  $("albumname").placeholder = exist ? `비우면 기존 앨범 이름 그대로${albumInfo ? ` (${albumInfo.name})` : ""}`
+                                     : "비우면 병합 파일 이름 또는 첫 항목 제목 외 N개";
+  $("savehint").textContent = {
+    each: "항목마다 따로 저장합니다. 같은 곡 mp3가 이미 있으면 음질이 더 좋은 파일만 남깁니다.",
+    merge: "모든 항목을 한 파일로 이어 붙입니다. 각 항목(챕터가 있으면 그 챕터)이 병합 파일의 챕터가 됩니다.",
+    album: exist
+      ? "새 곡을 기존 앨범 폴더의 고른 위치에 끼워 넣고, 기존 곡까지 번호·트랙 번호·앨범 태그를 다시 씁니다. 챕터별 분할 항목은 챕터 하나하나가 트랙이 됩니다."
+      : "모든 곡을 앨범 이름의 폴더 하나에 01번부터 이어지는 번호로 저장합니다. 챕터별 분할 항목은 챕터 하나하나가 트랙이 됩니다.",
+  }[save];
+}
+document.querySelectorAll("input[name=save], input[name=albtarget]").forEach(r => r.onchange = syncSave);
+$("albdir").onchange = loadAlbum;
+$("pickalb").onclick = async () => {
+  const r = await post("/pickdir", {start: $("albdir").value || $("outdir").value});
+  if (r.dir) { $("albdir").value = r.dir; loadAlbum(); }
+};
+
+$("pick").onclick = async () => {
+  const r = await post("/pickdir", {start: $("outdir").value});
+  if (r.dir) $("outdir").value = r.dir;
+};
+
+$("go").onclick = async () => {
+  const job = {
+    items, outdir: $("outdir").value.trim(), jobs: Number($("jobs").value) || 3,
+    save: document.querySelector("input[name=save]:checked").value,
+    merge_name: $("mergename").value.trim(), album_name: $("albumname").value.trim(),
+    album_target: albTarget(), album_dir: $("albdir").value.trim(),
+    album_pos: $("albpos").value === "" ? null : Number($("albpos").value),
+  };
+  $("go").disabled = true;
+  const r = await post("/submit", {job});
+  if (r.errors) {
+    $("errors").innerHTML = r.errors.map(e => `<li>${esc(e)}</li>`).join("");
+    $("errors").style.display = "block"; $("go").disabled = false;
+    $("status").textContent = "고칠 곳이 있습니다.";
+    return;
+  }
+  document.body.innerHTML = "<header><h1>설정을 받았습니다</h1><p class='sub'>창을 닫고 터미널에서 다운로드를 시작합니다.</p></header>";
+  setTimeout(() => window.close(), 400);
+};
+
+$("cancel").onclick = async () => {
+  await post("/cancel", {});
+  document.body.innerHTML = "<header><h1>취소했습니다</h1></header>";
+  setTimeout(() => window.close(), 400);
+};
+
+$("urls").value = (INIT.urls || []).join("\n");
+document.querySelector(`input[name=dfmt][value=${INIT.fmt || "mp3"}]`).checked = true;
+$("outdir").value = INIT.outdir;
+$("jobs").value = INIT.jobs || 3;
+syncSave();
+if ((INIT.urls || []).length) $("fetch").click();
+</script>
+</body>
+</html>

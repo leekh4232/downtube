@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+.pytest_cache/
+# 빌드용 가상환경과 빌드 결과
+app/.build/
+app/dist/
