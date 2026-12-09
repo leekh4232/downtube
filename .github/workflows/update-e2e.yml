@@ -1,0 +1,38 @@
+name: update-e2e
+
+# 자동 업데이트를 실제로 돌려 보는 확인. 버전을 0.0.1 로 낮춰 빌드한 앱이
+# 최신 릴리스의 것으로 바뀌어 다시 실행되는지 macOS·Windows 에서 봄
+# 릴리스가 하나 이상 있어야 하며, Actions 화면에서 수동으로 실행함
+on:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 버전을 0.0.1 로 낮춰 빌드
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'EOF'
+          import pathlib, re
+          path = pathlib.Path("app/tube_app.py")
+          text = path.read_text(encoding="utf-8")
+          lowered = re.sub(r'^APP_VERSION = "[^"]+"', 'APP_VERSION = "0.0.1"', text, count=1, flags=re.M)
+          assert lowered != text, "APP_VERSION 줄을 찾지 못함"
+          path.write_text(lowered, encoding="utf-8")
+          EOF
+          python app/build_app.py
+      - name: 자동 업데이트 실행과 확인
+        run: python tests/e2e_update.py
