@@ -3,10 +3,695 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>유튜브 받기</title>
+<title>유튜브 받기 · 영상과 재생목록을 mp3·mp4로 받는 데스크톱 프로그램</title>
+<meta name="description" content="유튜브 영상과 재생목록을 mp3 음원이나 mp4 영상으로 받는 무료 데스크톱 프로그램입니다. 챕터별 분할, 병합, 앨범 묶기, 태그 정리, 자동 업데이트를 지원하며 macOS와 Windows에서 쓸 수 있습니다.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1012" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://downtube.hossam.kr/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://downtube.hossam.kr/">
+<meta property="og:title" content="유튜브 받기">
+<meta property="og:description" content="유튜브 영상과 재생목록을 mp3 음원이나 mp4 영상으로 받는 무료 데스크톱 프로그램입니다. macOS와 Windows에서 쓸 수 있습니다.">
+<meta property="og:image" content="https://downtube.hossam.kr/assets/og.jpg">
+<meta property="og:locale" content="ko_KR">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  /* 색과 모양은 프로그램 화면(app/tube_app.py 의 THEMES)에서 가져옴.
+     빨강은 흰 글자와의 대비(4.5:1)를 맞추려고 프로그램의 #e5383b 보다 조금 어둡게 씀 */
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --surface-2: #f7f8f9;
+    --border: #e3e5e9;
+    --border-strong: #cdd1d7;
+    --text: #16181b;
+    --sub: #5f6672;
+    --accent: #dc3235;
+    --accent-hover: #c42a2d;
+    --accent-ink: #b9262a;
+    --accent-soft: #fdecec;
+    --select: #f9cfd0;
+    --shadow-sm: 0 1px 2px rgb(22 24 27 / .05), 0 6px 16px -8px rgb(22 24 27 / .12);
+    --shadow: 0 1px 2px rgb(22 24 27 / .05), 0 24px 48px -24px rgb(22 24 27 / .28);
+    --sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "D2Coding", monospace;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+    --gutter: clamp(16px, 4vw, 32px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1012;
+      --surface: #16181b;
+      --surface-2: #1e2125;
+      --border: #2a2e34;
+      --border-strong: #3d424a;
+      --text: #e9ebee;
+      --sub: #a0a6ae;
+      --accent-ink: #ff7a7a;
+      --accent-soft: #33171a;
+      --select: #5c1f22;
+      --shadow-sm: 0 1px 2px rgb(0 0 0 / .4), 0 6px 16px -8px rgb(0 0 0 / .6);
+      --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 24px 48px -24px rgb(0 0 0 / .8);
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 24px;
+    scrollbar-color: var(--border-strong) transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 1.0625rem;
+    line-height: 1.7;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    accent-color: var(--accent);
+    caret-color: var(--accent);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--select); color: var(--text); }
+  :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li, figcaption { text-wrap: pretty; }
+  a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: .22em; }
+  a:hover { text-decoration-thickness: 2px; }
+  code, pre, .t { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  code {
+    font-size: .9em;
+    padding: .12em .4em;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+    overflow-wrap: anywhere;
+  }
+  .wrap { width: min(1120px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+
+  /* 머리 */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 18px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; text-decoration: none; }
+  .brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .nav { display: flex; align-items: center; gap: 2px; }
+  .nav a {
+    padding: 7px 12px;
+    border-radius: 10px;
+    color: var(--sub);
+    font-size: .9375rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color .2s, background-color .2s;
+  }
+  .nav a:hover { color: var(--text); background: var(--surface); }
+  .nav a.out { color: var(--text); }
+
+  /* 첫 화면 */
+  .hero { padding-block: clamp(28px, 6vw, 72px) 0; }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr);
+    gap: clamp(24px, 5vw, 64px);
+    align-items: end;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(2.75rem, 1.6rem + 5.6vw, 5.25rem);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: -.035em;
+  }
+  .lead { max-width: 30em; margin: 20px 0 0; font-size: clamp(1.0625rem, .95rem + .6vw, 1.3125rem); line-height: 1.6; }
+
+  .get {
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  .get-buttons { display: flex; flex-direction: column; gap: 10px; }
+  .dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    align-items: center;
+    padding: 13px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-2);
+    color: var(--text);
+    line-height: 1.35;
+    text-decoration: none;
+    transition: background-color .2s, border-color .2s, transform .2s var(--ease);
+  }
+  .dl svg { grid-row: span 2; width: 22px; height: 22px; }
+  .dl b { font-size: 1.0625rem; font-weight: 700; }
+  .dl small { font-size: .875rem; color: var(--sub); }
+  .dl:hover { border-color: var(--border-strong); }
+  .dl:active { transform: translateY(1px); }
+  /* 방문자의 운영체제용 버튼을 앞에 두고 강조함. 알 수 없으면 둘 다 강조 */
+  html:not([data-os]) .dl,
+  html[data-os="macos"] .dl[data-os="macos"],
+  html[data-os="windows"] .dl[data-os="windows"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+  html:not([data-os]) .dl small,
+  html[data-os="macos"] .dl[data-os="macos"] small,
+  html[data-os="windows"] .dl[data-os="windows"] small { color: #fff; }
+  html:not([data-os]) .dl:hover,
+  html[data-os="macos"] .dl[data-os="macos"]:hover,
+  html[data-os="windows"] .dl[data-os="windows"]:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+  html[data-os="windows"] .dl[data-os="windows"] { order: -1; }
+  .get-note { margin: 14px 2px 0; font-size: .9375rem; line-height: 1.6; }
+  .get-note strong { font-weight: 650; }
+  .get-note span { color: var(--sub); }
+  .get-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 2px 2px; font-size: .9375rem; }
+
+  /* 화면 그림 */
+  .shot {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+  .hero .shot { margin-top: clamp(32px, 5vw, 56px); }
+  .pan-hint { display: none; margin: 10px 2px 0; color: var(--sub); font-size: .875rem; }
+
+  /* 절 */
+  section { padding-block: clamp(72px, 10vw, 128px) 0; }
+  .head { max-width: 40em; margin-bottom: clamp(28px, 4vw, 48px); }
+  h2 {
+    margin: 0 0 12px;
+    font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -.025em;
+  }
+  .head p { margin: 0; color: var(--sub); font-size: 1.125rem; }
+  h3 { margin: 0 0 12px; font-size: 1.125rem; font-weight: 700; line-height: 1.4; }
+
+  /* 기능 */
+  .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 48px); }
+  .group { padding-top: 18px; border-top: 1px solid var(--border-strong); }
+  .group ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .group li { color: var(--sub); line-height: 1.6; }
+  .group strong { color: var(--text); font-weight: 650; }
+
+  /* 챕터 나누기 보기 */
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 16px clamp(16px, 3vw, 32px);
+    align-items: start;
+    margin: clamp(40px, 6vw, 72px) 0 0;
+    padding: clamp(20px, 3vw, 32px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .split-label { margin: 0 0 6px; color: var(--sub); font-size: .875rem; font-weight: 600; }
+  .split-title { margin: 0; font-weight: 700; line-height: 1.4; }
+  .split-title .t { margin-left: 6px; color: var(--sub); font-size: .875rem; font-weight: 500; }
+  .bar { display: flex; gap: 4px; margin: 16px 0 0; padding: 0; list-style: none; transition: gap .7s var(--ease); }
+  .bar li { flex: var(--w) 1 0; min-width: 0; }
+  .bar li::before { content: ""; display: block; height: 14px; border-radius: 4px; background: var(--accent); }
+  .bar .t { display: block; margin-top: 6px; color: var(--sub); font-size: .75rem; }
+  .split-arrow { align-self: center; color: var(--sub); }
+  .split-arrow svg { display: block; width: 28px; height: 28px; }
+  .files { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .files li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    font-size: .9375rem;
+    line-height: 1.45;
+    transition: opacity .7s var(--ease), transform .7s var(--ease), filter .7s var(--ease);
+    transition-delay: calc(var(--i) * 70ms + 240ms);
+  }
+  .files .t { flex: none; color: var(--sub); font-size: .8125rem; }
+  .split figcaption { grid-column: 1 / -1; color: var(--sub); font-size: .9375rem; }
+  /* 화면에 들어오기 전 모습 (스크립트가 붙였다가 뗌. 스크립트가 없으면 처음부터 다 보임) */
+  .split.is-waiting .bar { gap: 0; }
+  .split.is-waiting .files li { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+
+  /* 화면 */
+  .screen { margin: 0; }
+  .screen figcaption { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px clamp(20px, 4vw, 48px); margin-top: 20px; }
+  .screen h3 { margin: 0; }
+  .screen p { margin: 0; color: var(--sub); }
+  .screen p + p { margin-top: 8px; }
+  .screen.side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 486px);
+    gap: clamp(24px, 5vw, 72px);
+    align-items: center;
+    margin-top: clamp(48px, 7vw, 96px);
+  }
+  .screen.side figcaption { display: block; max-width: 26em; margin: 0; }
+  .screen.side h3 { margin-bottom: 10px; }
+
+  /* 내려받기와 설치 */
+  .os-tabs { display: none; }
+  .os-panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .os-panel {
+    padding: clamp(20px, 3vw, 32px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .os-panel h3 { margin-bottom: 2px; font-size: 1.375rem; }
+  .req { margin: 0 0 18px; color: var(--sub); font-size: .9375rem; }
+  .steps { display: grid; gap: 14px; margin: 0; padding-left: 1.4em; }
+  .steps li { padding-left: .3em; }
+  .steps li::marker { color: var(--accent-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .alt { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--border); color: var(--sub); font-size: .9375rem; }
+  pre {
+    margin: 10px 0 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: .875rem;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+  pre code { padding: 0; border: 0; background: none; font-size: inherit; overflow-wrap: normal; word-break: normal; }
+  .install-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+  .tools { padding-top: 6px; }
+  .tools p { margin: 0; color: var(--sub); }
+  .tools p + p { margin-top: 10px; }
+  .tools p + h3 { margin-top: 28px; }
+  @supports selector(:has(*)) {
+    .os-tabs {
+      display: inline-flex;
+      gap: 4px;
+      margin: 0 0 20px;
+      padding: 4px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-2);
+    }
+    .os-tabs input { position: absolute; opacity: 0; pointer-events: none; }
+    .os-tabs label {
+      padding: 8px 22px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      color: var(--sub);
+      font-weight: 700;
+      cursor: pointer;
+      transition: color .2s, background-color .2s;
+    }
+    .os-tabs label:hover { color: var(--text); }
+    .os-tabs input:checked + label { border-color: var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+    .os-tabs input:focus-visible + label { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+    .os-panels { grid-template-columns: minmax(0, 1fr); }
+    #install:has(#os-macos:checked) .os-panel[data-os="windows"],
+    #install:has(#os-windows:checked) .os-panel[data-os="macos"] { display: none; }
+  }
+
+  /* 자동 업데이트 */
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    list-style: none;
+    counter-reset: flow;
+    overflow: hidden;
+  }
+  .flow li { padding: 18px 20px 20px; color: var(--sub); font-size: .9375rem; line-height: 1.6; counter-increment: flow; }
+  .flow li + li { border-left: 1px solid var(--border); }
+  .flow li::before {
+    content: counter(flow);
+    display: block;
+    margin-bottom: 6px;
+    color: var(--accent-ink);
+    font-family: var(--mono);
+    font-size: .875rem;
+    font-weight: 700;
+  }
+  .flow strong { display: block; color: var(--text); font-size: 1.0625rem; font-weight: 700; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px clamp(24px, 4vw, 48px); margin: clamp(28px, 4vw, 40px) 0 0; padding: 0; list-style: none; }
+  .facts li { padding-top: 14px; border-top: 1px solid var(--border-strong); color: var(--sub); }
+  .facts strong { color: var(--text); font-weight: 650; }
+
+  /* 사용 범위 */
+  .scope {
+    padding: clamp(24px, 4vw, 44px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .scope h2 { margin-bottom: 16px; }
+  .scope .big { max-width: 26em; margin: 0; font-size: clamp(1.25rem, 1rem + 1.1vw, 1.625rem); font-weight: 700; line-height: 1.45; }
+  .scope ul { display: grid; gap: 10px; max-width: 46em; margin: 22px 0 0; padding-left: 1.2em; color: var(--sub); }
+  .scope li::marker { color: var(--border-strong); }
+
+  /* 바닥 */
+  footer { margin-top: clamp(72px, 10vw, 128px); padding-block: 28px 44px; border-top: 1px solid var(--border); color: var(--sub); font-size: .9375rem; }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; }
+  .foot p { margin: 0; }
+  .foot nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+  .fine { max-width: 52em; margin: 14px 0 0; font-size: .875rem; }
+
+  @media (max-width: 860px) {
+    .hero-grid { grid-template-columns: minmax(0, 1fr); align-items: start; }
+    .groups { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    .split { grid-template-columns: minmax(0, 1fr); }
+    .split-arrow svg { transform: rotate(90deg); }
+    .screen figcaption, .screen.side { grid-template-columns: minmax(0, 1fr); }
+    .screen.side .shot { max-width: 486px; }
+    .install-grid { grid-template-columns: minmax(0, 1fr); }
+    .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flow li:nth-child(3) { border-left: 0; }
+    .flow li:nth-child(n + 3) { border-top: 1px solid var(--border); }
+    .facts { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    .nav a:not(.out) { display: none; }
+    /* 좁은 화면에서는 화면 그림을 줄이지 않고 그림 안에서 옆으로 밀어 봄 */
+    .shot:not(.fit) { overflow-x: auto; scrollbar-width: thin; }
+    .shot:not(.fit) img { width: 880px; max-width: none; }
+    .pan-hint { display: block; }
+  }
+  @media (max-width: 480px) {
+    .flow { grid-template-columns: minmax(0, 1fr); }
+    .flow li + li { border-left: 0; border-top: 1px solid var(--border); }
+  }
+  @media print {
+    .split.is-waiting .bar { gap: 4px; }
+    .split.is-waiting .files li { opacity: 1; transform: none; filter: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition-duration: .01ms !important; transition-delay: 0s !important; }
+  }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "유튜브 받기",
+  "alternateName": "downtube",
+  "description": "유튜브 영상과 재생목록을 mp3 음원이나 mp4 영상으로 받는 데스크톱 프로그램",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "macOS, Windows",
+  "url": "https://downtube.hossam.kr/",
+  "downloadUrl": "https://github.com/leekh4232/downtube/releases/latest",
+  "license": "https://github.com/leekh4232/downtube/blob/main/LICENSE",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+  "author": { "@type": "Person", "name": "이광호" }
+}
+</script>
 </head>
 <body>
-<h1>유튜브 받기</h1>
-<p>소개 페이지를 준비하고 있습니다. 프로그램은 <a href="https://github.com/leekh4232/downtube">GitHub 저장소</a>에서 볼 수 있습니다.</p>
+
+<header class="wrap top">
+  <a class="brand" href="#top"><img src="assets/icon.png" width="32" height="32" alt="">유튜브 받기</a>
+  <nav class="nav" aria-label="이 페이지의 절">
+    <a href="#features">기능</a>
+    <a href="#screens">화면</a>
+    <a href="#install">설치</a>
+    <a href="#update">업데이트</a>
+    <a class="out" href="https://github.com/leekh4232/downtube">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<div class="wrap hero">
+  <div class="hero-grid">
+    <div>
+      <h1>유튜브 받기</h1>
+      <p class="lead">유튜브 영상과 재생목록을 mp3 음원이나 mp4 영상으로 받는 데스크톱 프로그램입니다. 주소를 붙여 넣고 형식을 고른 뒤 「받기 시작」을 누르면 됩니다.</p>
+    </div>
+    <div class="get">
+      <div class="get-buttons">
+        <a class="dl" data-os="macos" href="https://github.com/leekh4232/downtube/releases/latest/download/downtube-macos-arm64.zip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+          <b>macOS용 내려받기</b>
+          <small>Apple Silicon · macOS 14.4 이상 · 약 47MB</small>
+        </a>
+        <a class="dl" data-os="windows" href="https://github.com/leekh4232/downtube/releases/latest/download/downtube-windows-x64.exe">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+          <b>Windows용 내려받기</b>
+          <small>64비트 · Windows 10 이상 · 약 60MB</small>
+        </a>
+      </div>
+      <p class="get-note"><strong>본인이 올린 영상이거나 내려받기가 허용된 영상에만 사용해 주세요.</strong> <span>개인이 만든 무료 오픈소스 프로그램이며 YouTube·Google과 관계가 없습니다.</span></p>
+      <p class="get-links"><a href="#install">설치와 첫 실행 방법</a><a href="https://github.com/leekh4232/downtube/releases">모든 버전과 바뀐 점</a></p>
+    </div>
+  </div>
+
+  <div class="shot" tabindex="0" role="group" aria-label="프로그램의 주 화면">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/main-dark.webp">
+      <img src="assets/main-light.webp" width="2000" height="1284" alt="유튜브 받기의 주 화면. 왼쪽에는 받을 영상 다섯 개의 목록이, 오른쪽에는 고른 영상의 형식·저장 이름·챕터 설정과 저장될 파일 이름 미리보기가 있습니다.">
+    </picture>
+  </div>
+  <p class="pan-hint">화면 그림은 옆으로 밀어 볼 수 있습니다.</p>
+</div>
+
+<section class="wrap" id="features">
+  <div class="head">
+    <h2>기능</h2>
+    <p>받는 일부터 파일 이름과 태그 정리까지 창 하나에서 끝냅니다.</p>
+  </div>
+
+  <div class="groups">
+    <div class="group">
+      <h3>받기</h3>
+      <ul>
+        <li><strong>mp3는 항상 320kbps</strong>로 만듭니다.</li>
+        <li><strong>mp4는 최고 화질</strong>이 기본이고 2160p부터 480p까지 고를 수 있습니다. 재생 기기에 맞춰 H.264·AAC로 받을 수도 있습니다.</li>
+        <li><strong>재생목록 주소</strong>를 넣으면 안에 든 영상을 모두 목록에 올립니다.</li>
+        <li><strong>여러 항목을 동시에</strong> 받습니다. 기본은 3개입니다.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <h3>나누기와 묶기</h3>
+      <ul>
+        <li><strong>챕터별 파일로 분할</strong>합니다. 유튜브 챕터를 그대로 쓰거나 시간과 제목을 직접 고칠 수 있습니다.</li>
+        <li><strong>하나로 병합</strong>하면 여러 영상을 파일 하나로 잇고 각 영상을 챕터로 넣습니다.</li>
+        <li><strong>한 앨범으로 묶기</strong>는 mp3 여러 곡에 번호를 매기고 앨범·트랙 태그를 맞춥니다. 이미 있는 앨범 폴더에 이어 넣을 수도 있습니다.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <h3>정리</h3>
+      <ul>
+        <li><strong>곡명·가수·앨범·연도·커버</strong>를 mp3 태그에 채웁니다.</li>
+        <li><strong>파일 이름의 이모지와 말머리</strong>를 지웁니다.</li>
+        <li><strong>저장될 이름을 미리</strong> 보여 주므로 받기 전에 고칠 수 있습니다.</li>
+        <li><strong>밝은 화면과 어두운 화면</strong>을 모두 지원합니다.</li>
+      </ul>
+    </div>
+  </div>
+
+  <figure class="split">
+    <div>
+      <p class="split-label">영상 1개</p>
+      <p class="split-title">2026 봄 정기 연주회 실황<span class="t">29:45</span></p>
+      <ol class="bar" aria-label="챕터 다섯 개가 시작하는 시각">
+        <li style="--w:252"><span class="t">00:00</span></li>
+        <li style="--w:448"><span class="t">04:12</span></li>
+        <li style="--w:385"><span class="t">11:40</span></li>
+        <li style="--w:385"><span class="t">18:05</span></li>
+        <li style="--w:315"><span class="t">24:30</span></li>
+      </ol>
+    </div>
+    <div class="split-arrow" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m14 7 5 5-5 5"/></svg>
+    </div>
+    <div>
+      <p class="split-label">mp3 파일 5개 · 폴더 「2026 봄 정기 연주회 실황」</p>
+      <ol class="files">
+        <li style="--i:0"><span>01 - 여는 곡 - 봄의 왈츠.mp3</span><span class="t">04:12</span></li>
+        <li style="--i:1"><span>02 - 2번 - 현악 4중주 1악장.mp3</span><span class="t">07:28</span></li>
+        <li style="--i:2"><span>03 - 3번 - 피아노 독주.mp3</span><span class="t">06:25</span></li>
+        <li style="--i:3"><span>04 - 4번 - 합창 '고향의 봄'.mp3</span><span class="t">06:25</span></li>
+        <li style="--i:4"><span>05 - 앙코르 - 아리랑.mp3</span><span class="t">05:15</span></li>
+      </ol>
+    </div>
+    <figcaption>챕터가 다섯 개인 영상을 mp3로 받으면 파일 다섯 개가 폴더 하나에 번호순으로 담기고 한 앨범으로 묶입니다.</figcaption>
+  </figure>
+</section>
+
+<section class="wrap" id="screens">
+  <div class="head">
+    <h2>화면</h2>
+    <p>설정하고, 받고, 결과를 확인하는 일이 한 창에서 이어집니다.</p>
+  </div>
+
+  <figure class="screen">
+    <div class="shot" tabindex="0" role="group" aria-label="받는 중인 화면">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/progress-dark.webp">
+        <img src="assets/progress-light.webp" width="2000" height="1284" loading="lazy" alt="받는 중인 화면. 영상마다 진행률과 속도가 보이고 끝난 영상에는 완료와 파일 수가 표시됩니다. 창 위쪽에는 새 버전 알림이 떠 있습니다.">
+      </picture>
+    </div>
+    <figcaption>
+      <h3>받는 중</h3>
+      <div>
+        <p>항목마다 진행률과 속도를 보여 주고 끝난 항목에는 만들어진 파일 수를 적습니다. 아래 막대는 전체 진행률입니다.</p>
+        <p>창 위쪽의 파란 알림은 새 버전이 나왔을 때 뜹니다. 그림 속 버전 번호는 설명용입니다.</p>
+      </div>
+    </figcaption>
+  </figure>
+
+  <figure class="screen side">
+    <figcaption>
+      <h3>저장 방식</h3>
+      <p>각각 저장, 하나로 병합, 한 앨범으로 묶기 가운데 고릅니다. 한 앨범으로 묶으면 새 앨범을 만들지, 이미 있는 앨범에 이어 넣을지도 정합니다.</p>
+      <p>저장 폴더와 동시에 받을 개수도 같은 탭에 있습니다.</p>
+    </figcaption>
+    <div class="shot fit">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/save-panel-dark.webp">
+        <img src="assets/save-panel-light.webp" width="972" height="1288" loading="lazy" alt="저장 탭. 각각 저장, 하나로 병합, 한 앨범으로 묶기 가운데 한 앨범으로 묶기가 선택되어 있고 그 아래에 앨범 이름과 저장 폴더, 동시 작업 수를 정하는 칸이 있습니다.">
+      </picture>
+    </div>
+  </figure>
+</section>
+
+<section class="wrap" id="install">
+  <div class="head">
+    <h2>내려받기와 설치</h2>
+    <p>설치 프로그램 없이 파일 하나를 받아 씁니다. 유료 서명 인증서를 쓰지 않는 무료 프로그램이라 처음 한 번은 운영체제의 경고를 넘겨야 합니다.</p>
+  </div>
+
+  <div class="os-tabs" role="radiogroup" aria-label="운영체제">
+    <input type="radio" name="os" id="os-macos" checked><label for="os-macos">macOS</label>
+    <input type="radio" name="os" id="os-windows"><label for="os-windows">Windows</label>
+  </div>
+
+  <div class="install-grid">
+  <div class="os-panels">
+    <div class="os-panel" data-os="macos">
+      <h3>macOS</h3>
+      <p class="req">Apple Silicon(M1 이후) · macOS 14.4 이상. Intel Mac은 지원하지 않습니다.</p>
+      <ol class="steps">
+        <li><a href="https://github.com/leekh4232/downtube/releases/latest/download/downtube-macos-arm64.zip">downtube-macos-arm64.zip</a>을 받아 더블 클릭으로 압축을 풉니다.</li>
+        <li>나온 「유튜브 받기」 앱을 응용 프로그램 폴더로 옮깁니다. 내려받은 자리에서 그대로 열면 자동 업데이트가 앱을 바꾸지 못합니다.</li>
+        <li>앱을 열면 「‘유튜브 받기.app’을(를) 열지 않음」 경고가 뜹니다. 「완료」를 눌러 닫습니다. 「휴지통으로 이동」은 누르지 마세요.</li>
+        <li>시스템 설정의 「개인정보 보호 및 보안」을 열고 아래쪽 「Mac을 보호하기 위해 ‘유튜브 받기.app’을(를) 차단했습니다」 옆의 「그래도 열기」를 누른 뒤 암호를 입력합니다. 다음부터는 경고 없이 열립니다.</li>
+      </ol>
+      <div class="alt">
+        터미널이 익숙하시면 3번과 4번 대신 아래 명령을 실행한 뒤 앱을 여셔도 됩니다.
+        <pre><code>xattr -dr com.apple.quarantine "/Applications/유튜브 받기.app"</code></pre>
+      </div>
+    </div>
+
+    <div class="os-panel" data-os="windows">
+      <h3>Windows</h3>
+      <p class="req">64비트 · Windows 10 이상.</p>
+      <ol class="steps">
+        <li><a href="https://github.com/leekh4232/downtube/releases/latest/download/downtube-windows-x64.exe">downtube-windows-x64.exe</a>를 받습니다. 설치 과정이 따로 없고 이 파일이 곧 프로그램입니다.</li>
+        <li>계속 둘 폴더로 옮깁니다. 자동 업데이트가 이 파일을 새 버전으로 바꾸므로 파일을 고칠 수 있는 폴더(예: 문서 폴더)에 두세요.</li>
+        <li>파일을 실행하면 「Windows의 PC 보호」 창이 뜹니다. 「추가 정보」를 누른 다음 「실행」을 누릅니다.</li>
+      </ol>
+      <div class="alt">브라우저가 내려받은 파일을 막으면 내려받기 목록에서 「유지」를 골라 주세요.</div>
+    </div>
+  </div>
+
+  <div class="tools">
+    <h3>필수 도구</h3>
+    <p>처음 실행하면 변환에 쓰는 ffmpeg와 유튜브 접속에 쓰는 node가 컴퓨터에 있는지 확인합니다. 없으면 창 위쪽 안내에서 「자동 설치」를 눌러 주세요. 공식 배포판을 앱 데이터 폴더(홈 폴더의 <code>.config/youtube-download</code>)에만 받으므로 다른 프로그램에는 영향이 없습니다.</p>
+    <h3>파일 확인</h3>
+    <p>받은 파일이 올바른지 확인하고 싶으시면 <a href="https://github.com/leekh4232/downtube/releases/latest">릴리스</a>에 함께 올라간 <code>.sha256</code> 파일의 값과 비교해 보세요.</p>
+  </div>
+  </div>
+</section>
+
+<section class="wrap" id="update">
+  <div class="head">
+    <h2>자동 업데이트</h2>
+    <p>새 버전이 나오면 프로그램이 알려 주고 버튼 한 번으로 스스로 새 버전이 됩니다. 다시 내려받아 설치할 필요가 없습니다.</p>
+  </div>
+
+  <ol class="flow">
+    <li><strong>확인</strong>프로그램을 열 때 GitHub 릴리스에서 최신 버전을 확인합니다.</li>
+    <li><strong>알림</strong>새 버전이 있으면 창 위쪽에 알림이 뜹니다.</li>
+    <li><strong>받기</strong>「지금 업데이트」를 누르면 새 파일을 받고 올바른 파일인지 SHA-256 값으로 검사합니다.</li>
+    <li><strong>교체</strong>프로그램을 닫고 새 버전으로 바꾼 뒤 다시 엽니다.</li>
+  </ol>
+
+  <ul class="facts">
+    <li><strong>인터넷이 안 되어도 그대로 씁니다.</strong> 확인에 실패하면 알리지 않고 넘어갑니다.</li>
+    <li><strong>바꾸다 실패하면 이전 버전으로 되돌립니다.</strong> 다음에 열 때 이유를 알려 줍니다.</li>
+    <li><strong>원하지 않는 버전은 건너뜁니다.</strong> 「이 버전 건너뛰기」를 누르면 그 버전은 다시 알리지 않습니다.</li>
+    <li><strong>직접 확인할 수도 있습니다.</strong> 「도구」 메뉴의 「앱 업데이트 확인」을 누르세요.</li>
+    <li><strong>yt-dlp는 따로 새로 받습니다.</strong> 유튜브가 바뀌어 받기가 실패하면 「도구」 메뉴의 「yt-dlp 최신판 받기」를 눌러 주세요.</li>
+    <li><strong>macOS에서는 응용 프로그램 폴더에 두어야 합니다.</strong> 다른 자리에서 열었다면 알림에 「릴리스 페이지 열기」가 대신 나옵니다.</li>
+  </ul>
+</section>
+
+<section class="wrap" id="scope">
+  <div class="scope">
+    <h2>사용 범위</h2>
+    <p class="big">본인이 올린 영상이거나 내려받기가 허용된 영상에만 사용해 주세요.</p>
+    <ul>
+      <li>다른 사람의 영상을 허락 없이 받아 쓰면 저작권법과 YouTube 서비스 약관에 어긋날 수 있습니다. 무엇을 받는지에 대한 책임은 사용하시는 분에게 있습니다.</li>
+      <li>개인이 만든 오픈소스 프로그램이며 YouTube나 Google과 제휴·후원 관계가 없습니다. YouTube는 Google LLC의 상표입니다.</li>
+      <li>광고와 회원 가입이 없고 사용 기록을 모으지 않습니다. 프로그램이 접속하는 곳은 YouTube(영상 받기), GitHub(업데이트 확인과 yt-dlp 받기), ffmpeg·node 배포처(필수 도구 받기)뿐입니다.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <div class="foot">
+    <p>유튜브 받기 · © 2026 이광호 · 소스 코드는 MIT 라이선스</p>
+    <nav aria-label="저장소 링크">
+      <a href="https://github.com/leekh4232/downtube">GitHub 저장소</a>
+      <a href="https://github.com/leekh4232/downtube/releases">릴리스</a>
+      <a href="https://github.com/leekh4232/downtube#외부-도구와-라이선스">외부 도구와 라이선스</a>
+      <a href="https://github.com/leekh4232/downtube/issues">문제 알리기</a>
+    </nav>
+  </div>
+  <p class="fine">배포 파일에는 yt-dlp, mutagen(GPL), Qt for Python(LGPL) 같은 오픈소스 구성 요소가 들어 있어 배포 파일 전체는 GPL 조건을 따릅니다. 소스 코드는 저장소에 모두 공개되어 있습니다.</p>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  // 방문자의 운영체제용 내려받기 버튼과 설치 안내를 앞에 보여 줌
+  var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  var os = /win/i.test(platform) ? "windows" : (/mac/i.test(platform) && !navigator.maxTouchPoints ? "macos" : "");
+  if (os) {
+    root.dataset.os = os;
+    document.getElementById("os-" + os).checked = true;
+  }
+  // 챕터 나누기 보기: 화면에 들어올 때 한 번만 나뉘는 모습을 보여 줌
+  var split = document.querySelector(".split");
+  if (split && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    split.classList.add("is-waiting");
+    new IntersectionObserver(function (entries, observer) {
+      if (entries.some(function (e) { return e.isIntersecting; })) {
+        split.classList.remove("is-waiting");
+        observer.disconnect();
+      }
+    }, { threshold: 0.4 }).observe(split);
+  }
+})();
+</script>
 </body>
 </html>
