@@ -9,6 +9,8 @@
   python tube_app.py --selftest [파일]   화면 없이 모듈·엔진·창 생성을 점검 (빌드 확인용)
   python tube_app.py --self-update [파일] 화면 없이 새 버전을 받아 바꾸고 다시 실행 (자동 업데이트 확인용)
   python tube_app.py --make-icon 파일    앱 아이콘 png 만들기 (빌드용)
+  python tube_app.py job fetch|run|status …  창 없이 scripts/job.py 를 실행 (뒤의 인자는 그대로 넘김)
+  python tube_app.py verify 결과.json|파일|폴더 …  창 없이 scripts/verify.py 를 실행
 """
 
 import json
@@ -34,10 +36,13 @@ import deps  # noqa: E402
 import updater  # noqa: E402
 
 APP_NAME = "유튜브 받기"
-APP_VERSION = "1.1.0"  # 릴리스 태그(vX.Y.Z)와 같아야 함. 자동 업데이트가 이 값과 최신 릴리스를 비교함
+APP_VERSION = "1.2.0"  # 릴리스 태그(vX.Y.Z)와 같아야 함. 자동 업데이트가 이 값과 최신 릴리스를 비교함
 HOMEPAGE = "https://downtube.hossam.kr"
 SOURCE_URL = "https://github.com/leekh4232/downtube"
 LOG_FILE = os.path.join(deps.DATA, "app.log")
+# 첫 인자가 job·verify 이면 창을 띄우지 않고 scripts 의 그 도구를 실행함 (뒤의 인자는 그대로 넘김)
+# 스킬이나 스크립트가 파이썬 없이 실행 파일 하나로 받기 엔진과 결과물 점검을 쓰게 하려는 것
+TOOL = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("job", "verify") else None
 
 
 def prepare_process():
@@ -48,8 +53,19 @@ def prepare_process():
             os.replace(LOG_FILE, LOG_FILE + ".old")
     except OSError:
         pass
+    if TOOL:
+        # 도구의 출력은 부른 쪽이 읽음. 받는 곳이 없으면(Windows exe를 파일·파이프 없이 실행) 버림
+        for name in ("stdout", "stderr"):
+            stream = getattr(sys, name)
+            if stream is None:
+                setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+            else:
+                try:
+                    stream.reconfigure(encoding="utf-8", line_buffering=True)
+                except (AttributeError, ValueError):
+                    pass
     # 창 앱(특히 Windows exe)은 stdout이 없어 엔진의 print가 오류를 냄 → 로그 파일로 보냄
-    if sys.stdout is None or sys.stderr is None or getattr(sys, "frozen", False):
+    elif sys.stdout is None or sys.stderr is None or getattr(sys, "frozen", False):
         f = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stderr = f
     if os.name == "nt":
@@ -71,6 +87,31 @@ YTDLP_VERSION = deps.activate_ytdlp()  # 받아 둔 새 yt-dlp가 있으면 impo
 
 import downtube as dt  # noqa: E402
 import job  # noqa: E402
+
+
+def run_tool(name, args):
+    """창 없이 scripts 의 도구를 실행하고 종료 코드를 돌려줌"""
+    if name == "verify":
+        import verify
+        if not args:
+            print(verify.__doc__)
+            return 2
+        return verify.main(args)
+    if getattr(sys, "frozen", False):
+        # 실행 파일에는 웹 팝업 화면(assets)이 들어 있지 않음. 설정은 앱 창에서 받고 진행 창은 띄우지 않음
+        if args[:1] == ["ask"]:
+            print("ask 는 실행 파일에서 쓸 수 없습니다. 주소와 설정은 앱 창에서 받습니다.", file=sys.stderr)
+            return 2
+        if args[:1] == ["run"]:
+            args = args + ["--progress", "none"]
+    sys.argv = ["downtube job"] + args
+    job.main()
+    return 0
+
+
+if TOOL:
+    sys.exit(run_tool(TOOL, sys.argv[2:]))
+
 from yt_dlp import YoutubeDL  # noqa: E402
 
 from PySide6.QtCore import QObject, QPoint, QProcess, QRectF, QSettings, Qt, QTimer, QUrl, Signal  # noqa: E402

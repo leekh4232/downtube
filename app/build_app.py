@@ -10,7 +10,7 @@
   앱의 자동 업데이트(updater.py)가 릴리스에서 이 이름으로 찾으므로 이름을 바꾸지 않음
 - 다른 운영체제용은 만들 수 없음 (PyInstaller는 지금 운영체제용만 만듦). 릴리스용은 GitHub Actions가 두 운영체제에서 만듦
 - 경로에 대괄호([ ])가 있는 폴더에서는 PyInstaller가 만든 앱이 실행되지 않음. 대괄호가 없는 경로로 복사해 빌드할 것
-- 빌드 뒤 결과물로 --selftest 를 돌려 엔진·Qt·yt-dlp가 제대로 묶였는지 확인함
+- 빌드 뒤 결과물로 --selftest 를 돌려 엔진·Qt·yt-dlp가 제대로 묶였는지 확인하고, 도구 진입점(job·verify)도 실행해 봄
 """
 
 import argparse
@@ -144,6 +144,22 @@ def selftest(target, download=None):
     print("앱 자체 점검 통과")
 
 
+def toolcheck(target):
+    """실행 파일의 도구 진입점(job·verify)이 창 없이 출력과 종료 코드를 돌려주는지 확인함 (스킬이 이렇게 부름)"""
+    result = os.path.join(BUILD, "toolcheck.json")
+    with open(result, "w", encoding="utf-8") as f:
+        f.write('{"saved": [], "runs": []}')
+    checks = [(["verify", result], 0, 'VERIFY {"files": 0, "problems": []}'),
+              (["job", "status", os.path.join(BUILD, "없는 작업.json")], 1, "아직 진행 상태 파일이 없습니다")]
+    for args, code, expect in checks:
+        r = subprocess.run([binary(target), *args], capture_output=True, timeout=120)
+        out = r.stdout.decode("utf-8", "replace")
+        if r.returncode != code or expect not in out:
+            sys.exit(f"도구 진입점 점검 실패: {' '.join(args[:2])} (종료 코드 {r.returncode})\n{out}\n"
+                     f"{r.stderr.decode('utf-8', 'replace')}")
+    print("도구 진입점 점검 통과 (job·verify)")
+
+
 def package(target):
     """배포용 파일: macOS는 zip(.app 묶음), Windows는 exe 그대로. 자동 업데이트가 확인에 쓰는 해시 파일도 만듦"""
     if MAC:
@@ -175,6 +191,7 @@ def main():
         return
     target = build()
     selftest(target, a.download_test)
+    toolcheck(target)
     pkg = package(target)
     print("빌드 결과:", target)
     print("배포용:", pkg)

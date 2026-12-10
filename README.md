@@ -86,6 +86,26 @@ xattr -dr com.apple.quarantine "/Applications/유튜브 받기.app"
 | `--selftest [파일] [--download URL]` | 화면 없이 엔진·도구·창 생성을 점검합니다 |
 | `--self-update [파일]` | 화면 없이 새 버전을 받아 바꾸고 다시 실행합니다 |
 
+### 도구
+
+첫 인자로 `job`이나 `verify`를 주면 창을 띄우지 않고 `scripts/`의 그 도구를 실행합니다. 뒤의 인자는 스크립트와 같습니다. 파이썬이 없는 컴퓨터에서도 실행 파일 하나로 받기와 결과물 점검을 맡길 수 있습니다.
+
+```bash
+# 주소 정보를 작업 항목 json으로 받습니다 (재생목록은 펼칩니다)
+downtube job fetch URL ... [--fmt mp3|mp4] > items.json
+
+# 작업 파일대로 받고, 진행 상태를 글자 막대로 봅니다
+downtube job run 작업.json
+downtube job status 작업.json
+
+# 받은 결과물을 점검합니다
+downtube verify 결과.json
+downtube verify 폴더
+```
+
+- 실행 파일에서는 `job ask`를 쓸 수 없고 `job run`이 진행 창을 띄우지 않습니다. 두 기능의 화면(`assets/`)이 실행 파일에 들어 있지 않기 때문입니다.
+- Windows 실행 파일은 창 프로그램이라 콘솔에 바로 출력하지 않습니다. 출력은 파일이나 파이프로 받습니다.
+
 ### 스크립트
 
 - `scripts/job.py`: 작업 파일을 받아 실행하는 엔진입니다. 하위 명령은 `ask`, `fetch`, `run`, `status`입니다.
