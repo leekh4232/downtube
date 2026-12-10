@@ -36,7 +36,7 @@ import deps  # noqa: E402
 import updater  # noqa: E402
 
 APP_NAME = "유튜브 받기"
-APP_VERSION = "1.2.0"  # 릴리스 태그(vX.Y.Z)와 같아야 함. 자동 업데이트가 이 값과 최신 릴리스를 비교함
+APP_VERSION = "1.3.0"  # 릴리스 태그(vX.Y.Z)와 같아야 함. 자동 업데이트가 이 값과 최신 릴리스를 비교함
 HOMEPAGE = "https://downtube.hossam.kr"
 SOURCE_URL = "https://github.com/leekh4232/downtube"
 LOG_FILE = os.path.join(deps.DATA, "app.log")
@@ -85,6 +85,7 @@ if "--make-icon" not in sys.argv:
     prepare_process()
 YTDLP_VERSION = deps.activate_ytdlp()  # 받아 둔 새 yt-dlp가 있으면 import 전에 경로를 앞에 둠
 
+import agent_cleanup  # noqa: E402
 import downtube as dt  # noqa: E402
 import job  # noqa: E402
 
@@ -119,7 +120,7 @@ from PySide6.QtGui import (QAction, QBrush, QColor, QDesktopServices, QFont, QGu
                            QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap,
                            QPolygon, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox,  # noqa: E402
-                               QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
                                QRadioButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
                                QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QTabWidget,
@@ -1084,6 +1085,64 @@ class SavePanel(QWidget):
 
 
 # ==========================================================
+# 환경설정
+# ==========================================================
+
+class PrefsDialog(QDialog):
+    """환경설정: mp3 앨범을 받은 뒤 AI 에이전트로 정리하는 옵션 (바꾸는 즉시 저장)"""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("환경설정")
+        self.setMinimumWidth(620)
+        conf = job.load_conf()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(20, 18, 20, 18)
+        v.setSpacing(10)
+        v.addWidget(label("받은 앨범 자동 정리", "section"))
+        v.addWidget(label("챕터별 mp3 에 뒤쪽의 반복 구간이 매우 큰 파일 하나로 섞여 나오는 영상이 있습니다. "
+                          "받기가 끝나면 컴퓨터에 설치된 AI 에이전트를 그 앨범 폴더에서 터미널로 열어 "
+                          "그 파일을 찾아 지우고, 파일명과 트랙 번호를 01부터 다시 매기게 합니다.", "hint", wrap=True))
+        self.auto = QCheckBox("mp3 앨범을 받은 뒤 에이전트로 자동 정리하기")
+        self.auto.setChecked(bool(conf.get("agent_auto")))
+        v.addWidget(self.auto)
+        g = QGridLayout()
+        g.setHorizontalSpacing(12)
+        g.setColumnStretch(1, 1)
+        self.agent = QComboBox()
+        have = agent_cleanup.installed()
+        for key, (name, exe, _) in agent_cleanup.AGENTS.items():
+            self.agent.addItem(name if key in have else f"{name} (설치 안 됨)", key)
+        want = conf.get("agent") if conf.get("agent") in agent_cleanup.AGENTS else (have[0] if have else "claude")
+        self.agent.setCurrentIndex(self.agent.findData(want))
+        form_row(g, 0, "사용할 에이전트", self.agent,
+                 "설치된 것: " + (", ".join(agent_cleanup.AGENTS[k][0] for k in have) or "없음 (claude·codex·gemini 명령을 찾지 못했습니다)"))
+        v.addLayout(g)
+        v.addWidget(label("에이전트는 지켜볼 수 있는 새 터미널 창에서 실행됩니다. 파일을 지우기 전에 에이전트가 승인을 물으면 직접 확인해 주세요. "
+                          "자동 정리를 꺼 두어도 받기가 끝난 뒤 결과 안내의 '에이전트로 정리' 단추로 한 번씩 실행할 수 있습니다.", "hint", wrap=True))
+        row = QHBoxLayout()
+        self.show_btn = button("에이전트에게 보내는 프롬프트 보기", "ghost")
+        self.show_btn.setCheckable(True)
+        self.show_btn.toggled.connect(lambda on: self.prompt.setVisible(on))
+        row.addWidget(self.show_btn)
+        row.addStretch()
+        v.addLayout(row)
+        self.prompt = QPlainTextEdit(agent_cleanup.PROMPT)
+        self.prompt.setReadOnly(True)
+        self.prompt.setMinimumHeight(260)
+        self.prompt.hide()
+        v.addWidget(self.prompt)
+        close = button("닫기", "primary")
+        close.clicked.connect(self.accept)
+        v.addWidget(close, 0, Qt.AlignRight)
+        self.auto.toggled.connect(self.save)
+        self.agent.activated.connect(self.save)
+
+    def save(self, *_):
+        job.save_conf(agent_auto=self.auto.isChecked(), agent=self.agent.currentData())
+
+
+# ==========================================================
 # 엔진 연결
 # ==========================================================
 
@@ -1414,6 +1473,7 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, k=key: self.set_theme(k))
             tm.addAction(a)
         m.addSeparator()
+        m.addAction("환경설정…", lambda: PrefsDialog(self).exec())
         m.addAction("로그 파일 열기", lambda: open_path(LOG_FILE))
         m.addAction("앱 데이터 폴더 열기", lambda: open_path(deps.DATA))
         m.addAction("앱 업데이트 확인", lambda: self.check_update(manual=True))
@@ -2141,6 +2201,9 @@ class MainWindow(QMainWindow):
         el = int(time.time() - run["started"])
         took = f"{el // 60}분 {el % 60:02d}초"
         acts = [("폴더 열기", lambda: open_path(self.last_folder), "primary")]
+        clean_dir = None if cancelled else self.cleanup_folder(run, result, saved)
+        if clean_dir:
+            acts.append(("에이전트로 정리", lambda: self.run_cleanup(clean_dir), None))
         if cancelled:
             self.result_banner.show_msg("warn", f"중지했습니다 · 파일 {len(saved)}개 저장", f"걸린 시간 {took} · {self.last_folder}", acts)
         elif n_fail:
@@ -2155,6 +2218,8 @@ class MainWindow(QMainWindow):
         else:
             self.result_banner.show_msg("ok", f"다 받았습니다 · 파일 {len(saved)}개", f"걸린 시간 {took} · {self.last_folder}", acts)
         self.log(f"끝: 저장 {len(saved)}개 · 실패 {n_fail}개" + (" · 중지됨" if cancelled else "") + f" · {took}")
+        if clean_dir and job.load_conf().get("agent_auto"):
+            self.run_cleanup(clean_dir)
         self.runs.append({
             "save": run["save"], "outdir": run["outdir"], "folder": self.last_folder, "album": result.get("album"),
             "cancelled": bool(cancelled), "seconds": el, "saved": [p for p in saved if os.path.exists(p)],
@@ -2173,6 +2238,29 @@ class MainWindow(QMainWindow):
 
     def open_out(self):
         open_path(getattr(self, "last_folder", None) or self.save_panel.outdir.text())
+
+    def cleanup_folder(self, run, result, saved):
+        """에이전트로 정리할 mp3 앨범 폴더. 앨범으로 묶었거나, 챕터별로 나눈 mp3가 한 폴더에 든 경우만(여러 폴더면 없음)"""
+        folder = result.get("album")
+        if not folder:
+            split = any(it.get("fmt") == "mp3" and it.get("chapter_mode") == 2 for it in run["items"])
+            dirs = {os.path.dirname(p) for p in saved if p.lower().endswith(".mp3")}
+            same_as_out = lambda d: os.path.normcase(os.path.normpath(d)) == os.path.normcase(os.path.normpath(run["outdir"]))  # noqa: E731
+            folder = dirs.pop() if split and len(dirs) == 1 and not same_as_out(next(iter(dirs))) else None
+        if folder and os.path.isdir(folder) and sum(f.lower().endswith(".mp3") for f in os.listdir(folder)) >= 2:
+            return folder
+        return None
+
+    def run_cleanup(self, folder):
+        key = job.load_conf().get("agent") or (agent_cleanup.installed() or ["claude"])[0]
+        try:
+            agent_cleanup.launch(key, folder)
+        except (RuntimeError, OSError) as e:
+            self.log(f"[에이전트 정리] 열지 못했습니다: {e}")
+            self.result_banner.show_msg("warn", "에이전트를 열지 못했습니다", f"{e}\n도구 메뉴의 환경설정에서 설치된 에이전트를 고를 수 있습니다.")
+            return
+        name = agent_cleanup.AGENTS[key][0]
+        self.log(f"[에이전트 정리] {name} 를 터미널에서 열었습니다: {folder}")
 
     # ---------------------------------------------
     # 끌어다 놓기·종료
